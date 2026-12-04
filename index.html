@@ -292,11 +292,17 @@ window.addEventListener('unhandledrejection', function (e) {
   if (!window.__started) window.__bootErr('Startup failed: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
 });
 setTimeout(function () {
-  if (!window.__started) window.__bootErr('The game script has not started after 20 seconds.\n\nLikely causes:\n' +
-    '• The Three.js library could not be downloaded (network, data saver or content blocker).\n' +
-    '• The HTML file on GitHub is incomplete — re-upload the whole file.\n' +
-    '• The browser is too old for JavaScript modules.');
+  if (window.__started) return;
+  var st = window.__stage;
+  if (!st) window.__bootErr('DIAGNOSIS: the game script never ran (stage 0).\n\n' +
+    'The browser did not accept the script — almost always because the HTML file on GitHub is incomplete or was changed during upload.\n\n' +
+    'Fix: in the repo, delete the file and use Add file > Upload files with the downloaded file. It should be about ' + window.__expectKB + ' KB and end with </html>.\n\n' +
+    'This page received ' + Math.round(document.documentElement.outerHTML.length / 1024) + ' KB.');
+  else if (st.indexOf('three:') === 0) window.__bootErr('DIAGNOSIS: still downloading the Three.js library (stage 1) from\n' + st.slice(6) +
+    '\n\nThe network or a content blocker / data saver is holding the request. Try Wi-Fi, turn off data saver or ad blocking for this site, then reload. It will try two other sources automatically.');
+  else window.__bootErr('DIAGNOSIS: the script stopped at stage "' + st + '". Please send a screenshot of this screen.');
 }, 20000);
+window.__expectKB = '239';
 </script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -509,6 +515,7 @@ setTimeout(function () {
 </div>
 
 <script type="module">
+window.__stage = 'parsed';   // startup watchdog: the module was accepted
 /* ##########################################################################
    ###                         CORE (no Three.js)                         ###
    ########################################################################## */
@@ -1844,16 +1851,4 @@ function drawChart(ctx, chart, m, view, layers = {}) {
     ctx.font = `bold ${size * px}px "Courier New", monospace`;
     const w = ctx.measureText(txt).width;
     ctx.fillStyle = 'rgba(238,233,214,0.85)'; ctx.fillRect(c[0] + dx * px - 2 * px, c[1] + dy * px - size * px, w + 4 * px, (size + 4) * px);
-    ctx.fillStyle = color; ctx.fillText(txt, c[0] + dx * px, c[1] + dy * px);
-  };
-  if (layers.area) {
-    const c = P(m.nai.x, m.nai.z);
-    ctx.setLineDash([12 * px, 8 * px]); ctx.strokeStyle = 'rgba(163,42,31,0.85)'; ctx.lineWidth = 2.5 * px;
-    ctx.beginPath(); ctx.arc(c[0], c[1], m.nai.r / mpp, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    label(m.nai.name, [c[0], c[1] - m.nai.r / mpp], '#a32a1f', -40, -6, 15);
-    // Friendly patrol route.
-    ctx.strokeStyle = 'rgba(30,80,200,0.55)'; ctx.lineWidth = 6 * px; poly(m.patrol.path);
-    const pm = P(m.patrol.path[0], m.patrol.path[1]); label(`${m.patrol.name} ROUTE`, pm, '#1e50c8');
-    const box = (p, txt, color) => {
-      const c2 = P(p.x, p.z), s = 16 * px;
-      ctx.strokeStyle = color; ctx.lineWidth = 2.5 * px; ctx.strokeRect(c2[0]
+    ctx.fillStyle = color; ctx.fillTex
