@@ -257,11 +257,47 @@
     .big { font-size: 22px; }
     .panel { min-width: 110px; padding: 6px 8px; }
     #hud-left, #hud-right { top: 32%; }
-    .doc-body { padding: 12px; font-size: 13px; }
+    .doc-body { padding: 12px; font-size: 13px; min-height: 0; }
     #report { width: calc(100vw - 28px); }
+    /* Compact paper documents on phones so the content gets the screen. */
+    .doc-head { padding: 8px 12px; gap: 8px; }
+    .doc-head h1 { font-size: 13px; letter-spacing: 1px; }
+    .doc-head .sub { font-size: 10px; letter-spacing: 0; }
+    .stamp { font-size: 10px; padding: 1px 5px; border-width: 2px; }
+    .tabs { padding: 6px 8px 0; }
+    .tab { font-size: 10px; padding: 4px 6px; letter-spacing: 0; }
+    .doc-foot { padding: 6px 10px 16px; gap: 6px; flex-wrap: nowrap; }
+    .doc-foot .grow { display: none; }
+    .doc-foot .btn { font-size: 11px; padding: 6px 8px; letter-spacing: 0; flex: 1; }
+    .cols > .col { min-width: 0; flex-basis: 100%; }
+    #versionTag { font-size: 8px; bottom: 1px; }
   }
 </style>
 
+<script>
+/* Startup watchdog: if the game script fails to start, say why on the loading
+   screen instead of leaving a black screen. (Plain script, runs before the module.) */
+window.__started = false;
+window.__bootErr = function (msg) {
+  var m = document.getElementById('loading-main'), s = document.getElementById('loading-sub');
+  if (m) m.textContent = 'STARTUP PROBLEM';
+  if (s) { s.style.color = '#ffcf3a'; s.style.whiteSpace = 'pre-wrap'; s.style.maxWidth = '92vw'; s.style.lineHeight = '1.6'; s.style.textAlign = 'left'; s.textContent = msg; }
+};
+window.addEventListener('error', function (e) {
+  if (window.__started) return;
+  window.__bootErr('Script error: ' + (e.message || (e.target && (e.target.src || e.target.href)) || 'unknown') +
+    (e.lineno ? '  (line ' + e.lineno + ')' : '') + '\n\nIf this mentions a SyntaxError, the HTML file on GitHub is probably incomplete — upload the whole file again.');
+}, true);
+window.addEventListener('unhandledrejection', function (e) {
+  if (!window.__started) window.__bootErr('Startup failed: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+});
+setTimeout(function () {
+  if (!window.__started) window.__bootErr('The game script has not started after 20 seconds.\n\nLikely causes:\n' +
+    '• The Three.js library could not be downloaded (network, data saver or content blocker).\n' +
+    '• The HTML file on GitHub is incomplete — re-upload the whole file.\n' +
+    '• The browser is too old for JavaScript modules.');
+}, 20000);
+</script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -1033,7 +1069,7 @@ self.onmessage = (e) => {
       w.onerror = (ev) => {
         // A worker that fails is retired; its job reruns on the main thread.
         if (ev.preventDefault) ev.preventDefault();
-        console.warn('Worker failed, falling back:', ev.message);
+        console.info('Worker unavailable, continuing on the main thread.');
         const e = w.busy; w.busy = null;
         workers.splice(workers.indexOf(w), 1); w.terminate();
         if (e) runSync(e);
@@ -1042,7 +1078,8 @@ self.onmessage = (e) => {
       workers.push(w);
     }
   } catch (e) {
-    console.warn('Web Workers unavailable — generating on the main thread.', e);
+    // Some embedded previews block worker threads; the main-thread fallback below works the same, just slower.
+    console.info('Background workers not available here; generating terrain on the main thread.');
   }
 
   function setup(k, f) { K = k; F = f; workers.forEach(w => w.postMessage({ type: 'setup', K: k, F: f })); }
@@ -1819,47 +1856,4 @@ function drawChart(ctx, chart, m, view, layers = {}) {
     const pm = P(m.patrol.path[0], m.patrol.path[1]); label(`${m.patrol.name} ROUTE`, pm, '#1e50c8');
     const box = (p, txt, color) => {
       const c2 = P(p.x, p.z), s = 16 * px;
-      ctx.strokeStyle = color; ctx.lineWidth = 2.5 * px; ctx.strokeRect(c2[0] - s, c2[1] - s, 2 * s, 2 * s);
-      label(txt, c2, color, 20, -10);
-    };
-    box(m.poi.start, `${m.poi.start.name} (VOI)`, '#a32a1f');
-    if (m.count) box(m.count, `${m.count.name} (COUNT)`, '#a32a1f');
-    const sp = P(m.start.x, m.start.z);
-    ctx.strokeStyle = '#a32a1f'; ctx.lineWidth = 2 * px; ctx.beginPath(); ctx.arc(sp[0], sp[1], 10 * px, 0, Math.PI * 2); ctx.stroke();
-    label('SP', sp, '#a32a1f');
-  }
-  if (layers.reveal) {
-    const rv = layers.reveal;
-    if (rv.decoyPath) { ctx.strokeStyle = 'rgba(120,120,120,0.6)'; ctx.lineWidth = 2 * px; ctx.setLineDash([6 * px, 6 * px]); poly(rv.decoyPath); ctx.setLineDash([]); }
-    if (rv.poiSamples && rv.poiSamples.length > 1) {
-      for (let i = 1; i < rv.poiSamples.length; i++) {
-        const a = rv.poiSamples[i - 1], b = rv.poiSamples[i], ca = P(a.x, a.z), cb = P(b.x, b.z);
-        ctx.strokeStyle = b.seen ? 'rgba(170,20,20,0.95)' : 'rgba(170,20,20,0.4)';
-        ctx.lineWidth = (b.seen ? 4 : 2) * px;
-        ctx.setLineDash(b.seen ? [] : [5 * px, 5 * px]);
-        ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
-      }
-      ctx.setLineDash([]);
-      const e = rv.poiSamples[rv.poiSamples.length - 1]; label('VOI', P(e.x, e.z), '#aa1414');
-    }
-    if (rv.emitter) {
-      const c = P(rv.emitter.x, rv.emitter.z), r = 11 * px;
-      ctx.fillStyle = '#e07a10'; ctx.beginPath();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr); }
-      ctx.closePath(); ctx.fill();
-    }
-  }
-  if (layers.comms) {
-    layers.comms.forEach(c => {
-      const col = c.done ? 'rgba(0,110,125,0.35)' : 'rgba(0,135,155,0.9)';
-      if (c.kind === 'route') {
-        ctx.strokeStyle = c.done ? 'rgba(0,150,170,0.2)' : 'rgba(0,150,170,0.5)'; ctx.lineWidth = 8 * px; poly(c.pts);
-        label(c.label, P(c.pts[0], c.pts[1]), '#006a7a');
-      } else if (c.kind === 'circle') {
-        const cc = P(c.x, c.z);
-        ctx.setLineDash([8 * px, 6 * px]); ctx.strokeStyle = col; ctx.lineWidth = 2.5 * px;
-        ctx.beginPath(); ctx.arc(cc[0], cc[1], c.r / mpp, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-        label(c.label, cc, '#006a7a', 10, -c.r / mpp / px - 4);
-      } else {
-        const cc = P(c.x, c.z), s2 = 9 * px;
-        ctx.strokeStyle = col; ctx.li
+      ctx.strokeStyle = color; ctx.lineWidth = 2.5 * px; ctx.strokeRect(c2[0]
